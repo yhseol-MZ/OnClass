@@ -53,3 +53,9 @@ body>[role=status]:not(:empty){position:fixed;z-index:3;bottom:calc(20px + env(s
  article button,.actions button{flex:1 1 auto;padding:10px 8px;font-size:14px}.tools{gap:4px}.tools :is(button,summary){padding:11px 8px;font-size:14px}
  .picker{max-width:none}.question{line-height:1.7}.compose{gap:6px}
 }
+.bank .choices{margin-top:16px;max-height:50svh;overflow:auto;padding:4px}
+.bank .choices button{min-height:76px}
+.bank form,.bank button+p{margin-top:20px}
+[hidden]{display:none!important}
+header nav{flex:1 1 100%;order:3;justify-content:center}
+@media(max-width:1050px){header nav{display:grid}}

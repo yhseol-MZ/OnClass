@@ -1,5 +1,6 @@
 const project='ucpdpwgprxtrnkkmstoj';
 const publishable='sb_publishable_rfMIt9kP-Gja4Jaj3JYMYg_ZEydKjrx';
+export {project,publishable};
 export async function rpc(action,payload={},ticket=null){
   if(!project || !publishable.startsWith('sb_publishable_'))
     throw new Error('Supabase 연결을 설정한 후 로그인해 주세요.');

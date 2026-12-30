@@ -1,0 +1,97 @@
+.oc-live {
+  --muted: var(--cp-text-muted);
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  border: 1px solid var(--cp-border);
+  border-radius: 18px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.oc-live .lc-head, .oc-live .lc-write {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+}
+.oc-live .lc-head strong { font-size: 18px; }
+.oc-live .lc-head span, .oc-live small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.oc-live .lc-head span::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 6px;
+}
+.oc-live.lc-online .lc-head span { color: var(--cp-success); }
+.oc-live button { flex: none; }
+.oc-live button:disabled { opacity: .55; cursor: not-allowed; }
+.oc-live .lc-end { color: var(--cp-danger); }
+.oc-live .lc-log {
+  height: 46vh;
+  height: clamp(190px, 46dvh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--cp-bg);
+  border-block: 1px solid var(--cp-border);
+  padding: 18px;
+}
+.oc-live .lc-log:empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.oc-live .lc-log:empty::before { content: "두 사람이 입장하면 대화를 시작할 수 있어요."; }
+.oc-live.lc-online .lc-log:empty::before { content: "궁금한 내용을 글이나 사진으로 보내 보세요."; }
+.oc-live .lc-item { width: fit-content; max-width: min(84%, 36rem); }
+.oc-live .lc-item + .lc-item { margin-top: 14px; }
+.oc-live .lc-item > div {
+  margin-top: 4px;
+  padding: 10px 14px;
+  border-radius: 4px 16px 16px;
+  background: var(--cp-surface);
+  white-space: pre-wrap;
+}
+.oc-live .lc-mine { margin-left: auto; }
+.oc-live .lc-mine small { text-align: right; }
+.oc-live .lc-mine > div {
+  background: var(--cp-accent);
+  color: var(--cp-accent-fg);
+  border-radius: 16px 4px 16px 16px;
+}
+.oc-live .lc-item a { color: inherit; font-size: 14px; text-underline-offset: 3px; }
+.oc-live .lc-item img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.oc-live .lc-progress:not(:empty) {
+  padding: 6px 16px;
+  color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+  font-size: 14px;
+}
+.oc-live input[hidden] { display: none; }
+.oc-live textarea { margin: 0; flex: 1; max-height: 140px; resize: vertical; }
+.oc-live .lc-note {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 0 18px 15px;
+}
+.oc-live.lc-ended { padding: 24px; text-align: center; }
+@media (max-width: 540px) {
+  .oc-live .lc-head, .oc-live .lc-write, .oc-live .lc-log { padding: 10px; gap: 6px; }
+  .oc-live button, .oc-live textarea { padding-inline: 9px; }
+  .oc-live .lc-note { padding: 0 10px 12px; font-size: 12px; }
+  .oc-live .lc-head strong { font-size: 16px; }
+}

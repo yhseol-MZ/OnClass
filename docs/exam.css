@@ -1,0 +1,61 @@
+.exam {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.exam-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.exam-row label { flex: 1 1 240px; }
+.exam-row select { width: auto; flex: 0 1 180px; }
+.exam-summary, .exam-images {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--cp-surface-soft);
+}
+.exam-summary { color: var(--cp-accent); }
+.exam-images, .exam-detail { display: grid; gap: 10px; }
+.exam-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+.exam-previews img { display: block; width: 100%; margin-bottom: 6px; }
+.exam-item { padding: 20px 0; border-top: 1px solid var(--cp-border); }
+.exam-prompt, .exam-detail p { white-space: pre-wrap; }
+.exam-prompt { font-size: 1.1rem; line-height: 1.7; }
+.exam-detail { margin-top: 12px; }
+.exam-right { color: var(--cp-success); }
+.exam-wrong { color: var(--cp-danger); }
+.exam button:disabled { opacity: .6; cursor: not-allowed; }
+.exam[aria-busy] { opacity: .7; }
+.exam-print { display: none; }
+@media (max-width: 560px) {
+  .exam-row > :is(button, label, select) { flex: 1 1 100%; }
+}
+@media print {
+  /* Only the question paper and its ancestor chain participate in layout. */
+  body:has(.exam) :not(.exam, .exam *, :has(.exam)),
+  .exam > :not(.exam-paper), .exam .exam-detail { display: none !important; }
+  body:has(.exam), body :has(.exam), body .exam, .exam .exam-paper {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    opacity: 1;
+    color: var(--cp-text);
+  }
+  .exam .exam-print { display: block; }
+  .exam h2.exam-print { text-align: center; margin-bottom: 8mm; }
+  .exam .exam-item { break-inside: avoid; padding: 5mm 0; }
+  .exam .exam-prompt { font-size: 12pt; }
+  .exam .exam-line { margin-top: 10mm; border-bottom: 1px solid var(--cp-border); }
+}
