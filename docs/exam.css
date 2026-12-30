@@ -35,7 +35,6 @@
 .exam[aria-busy] { opacity: .7; }
 .exam-print { display: none; }
 .diagram { display:block; width:min(100%,350px); margin:10px auto; font:15px "Segoe UI",sans-serif; color:var(--cp-text) }
-@media screen { .bank-print { display:none } }
 @media (max-width: 560px) {
   .exam-row > :is(button, label, select) { flex: 1 1 100%; }
 }
@@ -71,6 +70,7 @@
   .exam .exam-print { display: block; }
   .exam h2.exam-print { text-align: center; margin-bottom: 8mm; }
   .exam .exam-item { break-inside: avoid; padding: 5mm 0; }
+  .exam .exam-paper .exam-item[hidden] { display:block !important; }
   .exam .exam-prompt { font-size: 12pt; }
   .exam .exam-line { margin-top: 10mm; border-bottom: 1px solid var(--cp-border); }
 }
