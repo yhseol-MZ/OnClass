@@ -6,8 +6,12 @@
 <title>OnClass · 수학 학습실</title>
 <script>
 (() => {
-  const param = new URLSearchParams(window.location.search).get("scoutTheme");
-  const theme = param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  let theme = "light";
+  try {
+    if (localStorage.getItem("onclass.theme") === "dark") theme = "dark";
+  } catch (error) {
+    console.warn("테마 설정을 읽을 수 없습니다.", error.name);
+  }
   document.documentElement.setAttribute("data-theme", theme);
 })();
 </script>
@@ -69,4 +73,4 @@ html[data-theme="dark"] {
 <link rel="stylesheet" href="./exam.css">
 <link rel="stylesheet" href="./live.css">
 <link rel="stylesheet" href="./ai.css">
-</head><body><div id="app"></div><script type="module" src="./app.js?v=answers1"></script></body></html>
+</head><body><div id="app"></div><script type="module" src="./app.js?v=history1"></script></body></html>

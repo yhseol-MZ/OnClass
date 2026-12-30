@@ -47,8 +47,15 @@ const art = `<svg class="art" viewBox="0 0 400 190" aria-hidden="true">
   <path d="M16 48Q142 315 366 32" stroke-width="5"/><circle cx="296" cy="110" r="7" class="dot"/>
   <text x="173" y="64">x²</text><text x="320" y="161">π</text></svg>`;
 
+function themeButton(){
+  const dark=document.documentElement.dataset.theme==='dark';
+  const title=dark?'밝은 모드로 전환':'어두운 모드로 전환';
+  const icon=dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>':
+    '<path d="M20.5 14.2A9 9 0 0 1 9.8 3.5a9 9 0 1 0 10.7 10.7Z"/>';
+  return `<button class="theme-switch" type="button" data-do="theme" title="${title}" aria-label="${title}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${icon}</svg></button>`;
+}
 function auth(change=false) {
-  return `<main class="auth"><div class="intro">${logo}<div>
+  return `<main class="auth"><div class="intro"><div class="row">${logo}${themeButton()}</div><div>
     <small>ONCLASS &nbsp; / &nbsp; MATH STUDIO</small>
     <h1>한 문제씩,<br>더 단단한 <em>수학.</em></h1>
     <p>오늘의 과제부터 오답 연습까지 한곳에서 만나요.</p></div>${art}</div>
@@ -277,6 +284,7 @@ function tasks(list) {
     <progress value="${+t.done}" max="${+t.total}" aria-label="진행률"></progress>
     ${t.done===t.total?`<b>${Math.round(100*t.correct/t.total)}점</b> · 정답 ${t.correct}/${t.total} · 오답 ${t.total-t.correct}<small>${t.graded_at?`${t.exam_date?'시험일':'채점일 기준'} ${esc(examDay(t))} · ${esc(t.source)} · 채점 ${stamp(t.graded_at)}`:'이전 기록 · 시험일 미상'}</small>`:`<small>${t.total}문항 · 미완료</small>`}</div>
     ${btn('solve',t.done===t.total?'시험지 · 답안 보기':viewer()?'시험지 보기':teacher()?'인쇄 · 채점':'시험 보기',t.id,'primary')}
+    ${teacher()&&!viewer()?btn('cancel_task','기록 삭제',t.id,'cancel-record'):''}
     ${!teacher() && t.done===t.total && t.wrong && !t.custom ? btn('retry','오답 연습',t.id):''}</article>`).join('') || empty('과제가 없습니다.');
 }
 function pager(action,n,total,size){
@@ -291,6 +299,7 @@ function historyTasks(){
 function historyPanel(){
   const filtered=teacher()&&historyFrom;
   const list=historyTasks();
+  historyPage=Math.min(historyPage,Math.max(1,Math.ceil(list.length/10)));
   const graded=list.filter(t=>t.done===t.total);
   const avg=graded.length?Math.round(graded.reduce((sum,t)=>sum+t.correct/t.total*100,0)/graded.length)+'점':'—';
   const filters=teacher()?`<form data-action="historyDates"><div class="fields">
@@ -300,7 +309,7 @@ function historyPanel(){
     <small>한국 시간 기준 · 종료일 포함 · 시험일이 없는 이전 기록은 채점일 기준</small></form>`:'';
   return panel(`${esc(person().name)} · 시험 기록`,filters+
     `<p>${filtered?historyFrom+(historyTo?' ~ '+historyTo:''):'전체'} · 채점 완료 ${graded.length}회 · 평균 ${avg}</p>`+
-    (teacher()?slot():'')+
+    (teacher()&&!viewer()?btn('go','삭제한 시험 기록','archive'):'')+(teacher()?slot():'')+
     (filtered&&!list.length?empty('선택한 날짜에 응시한 시험이 없습니다.'):tasks(list.slice((historyPage-1)*10,historyPage*10))+pager('historypage',historyPage,list.length,10)),teacher()&&!viewer()?go('mix','＋ 과제 배정','primary'):'');
 }
 const slot=()=>'<div id="module"></div>';
@@ -339,7 +348,7 @@ function staff(){
     ${submit('선생님 등록')}</form>`)}${panel('등록된 선생님',slot())}</div>`;
 }
 const pages = {home:dashboard,staff,students:roster,create:profile,edit:profile,reset:profile,
-  attendance:slot,mix:slot, messages:inbox, assign, solve:study,retry:study,
+  attendance:slot,mix:slot,archive:slot, messages:inbox, assign, solve:study,retry:study,
   alerts:notices,
   tasks:historyPanel,card,ai:slot,live:slot,logs:()=>panel('활동 기록',`<form data-action="filter">${field('search','이름 또는 아이디',query,'maxlength="200"')}${submit('검색')}</form>${slot()}`)};
 
@@ -351,6 +360,15 @@ async function mount(){
   const refresh=async()=>{if(host.isConnected){if(page!=='solve')resetDates();page='tasks';await load();}};
   const session=ticket;
   const options={call:(action,data)=>rpc(action,data,session),student:person(),teacher:teacher(),readOnly:viewer(),me:state.me,toast,back,refresh,esc};
+  if(page==='archive'){
+    host.textContent='삭제한 시험 기록을 불러오는 중입니다…';
+    const {rows}=await call('archived_tasks',{student});
+    if(!host.isConnected)return;
+    host.innerHTML=panel(`${esc(person().name)} · 삭제한 시험 기록`,rows.map(t=>`<article>
+      <div class="grow">${esc(t.title||topic(t.kind).title)} · ${t.total}문항
+      <small>배정 ${stamp(t.created)} · 삭제 ${stamp(t.cancelled_at)}</small></div>
+      ${btn('restore_task','복구',t.id,'primary')}</article>`).join('')||empty('삭제한 기록이 없습니다.'),go('tasks','시험 기록'));
+  }
   if(page==='attendance')await mountCalendar(host,options);
   if(page==='mix')mountMix(host,{...options,tasks:recent(mine(state.tasks))});
   if(page==='tasks'&&teacher())mountOutcomes(host,{...options,tasks:historyTasks()});
@@ -367,18 +385,67 @@ async function mount(){
   }
 }
 
+// The browser retains only an opaque index. Student data and routes stay in memory.
+let trail=[],position=-1,visit='',restoring=false;
+function rememberView(){
+  const route={page,student,task,historyPage,historyFrom,historyTo,query,logPage,kind,group,keyword,sample};
+  if(position<0){
+    visit=performance.timeOrigin+'-'+performance.now();
+    history.replaceState({visit,position:-1},'');
+  }
+  const current=trail[position];
+  if(restoring||current&&Object.keys(route).every(k=>route[k]===current[k])){
+    trail[position]=route;
+    return;
+  }
+  if(current)current.scroll=window.scrollY;
+  position++;
+  trail.length=position;
+  trail.push(route);
+  history.pushState({visit,position},'');
+}
+window.addEventListener('popstate',async event=>{
+  if(preview||!state||state.me.must_change||!visit)return;
+  const target=event.state;
+  if(target?.visit!==visit)return;
+  if(target.position===position)return;
+  if(!trail[target.position]){
+    if(!busy&&confirm('OnClass에서 나가시겠어요?')){
+      visit='';
+      history.back();
+    }else history.go(position+1);
+    return;
+  }
+  if(busy){
+    history.go(position-target.position);
+    return;
+  }
+  const route=trail[target.position];
+  position=target.position;
+  ({page,student,task,historyPage,historyFrom,historyTo,query,logPage,kind,group,keyword,sample}=route);
+  if(['solve','retry'].includes(page)&&!active())page='tasks';
+  if(['edit','card','reset'].includes(page)){
+    await run(async()=>{detail=await call('detail',{id:student});});
+    if(!state)return;
+    if(detail?.id!==student)page='students';
+  }
+  restoring=true;
+  try{render();}finally{restoring=false;}
+  window.scrollTo(0,route.scroll||0);
+});
 function render() {
   cleanup?.();cleanup=null;
   if(preview){
     if(new URLSearchParams(location.search).has('mix')){
-      root.innerHTML=`<main class="wrap">${logo}${slot()}</main>`;
+      root.innerHTML=`<main class="wrap"><div class="row">${logo}${themeButton()}</div>${slot()}</main>`;
       mountMix(root.querySelector('#module'),{esc,readOnly:true});
       return;
     }
-    root.innerHTML=`<main class="wrap">${logo}<h1>수학 문제은행 미리 보기</h1>${assign()}</main>`;
+    root.innerHTML=`<main class="wrap"><div class="row">${logo}${themeButton()}</div><h1>수학 문제은행 미리 보기</h1>${assign()}</main>`;
     root.querySelector('#paper-settings').append(printFields());
     return;
   }
+  if(state&&!state.me.must_change)rememberView();
   if(!state || state.me.must_change || page==='password') {
     root.innerHTML=auth(!!state);
     return;
@@ -386,12 +453,13 @@ function render() {
   const nav = {home:'홈',...(teacher()?{students:'학생 관리',assign:'문제은행',ai:'AI 관리',logs:'활동 기록'}:{}),tasks:'시험 기록',attendance:'출결',messages:'메시지',live:'실시간 채팅'};
   if(viewer()){delete nav.live;delete nav.ai;nav.students='학생 조회';}
   else if(teacher()){nav.mix='과제 배정';nav.staff='교사 관리';}
-  const pick = teacher() && ['assign','mix','attendance','tasks','ai','live','messages'].includes(page);
+  const pick = teacher() && ['assign','mix','attendance','tasks','archive','ai','live','messages'].includes(page);
   root.innerHTML=`<header><div class="wrap row">${logo}<nav>${Object.entries(nav).map(([p,text])=>
     go(p,text,page===p?'current':'')).join('')}</nav><div class="tools">
-    ${viewer()?'<b>읽기 전용</b>':''}${teacher()?go('alerts','알림 <b id="badge">'+(unread()||'')+'</b>'):''}
+    ${themeButton()}${viewer()?'<b>읽기 전용</b>':''}${teacher()?go('alerts','알림 <b id="badge">'+(unread()||'')+'</b>'):''}
     <details><summary>내 계정</summary><div><strong>${esc(state.me.name)}</strong>${go('password','비밀번호 변경')}${btn('logout','로그아웃')}</div></details>
     </div></div></header><main class="wrap">
+    ${position>0?`<div>${btn('previous','← 이전 화면')}</div>`:''}
     ${pick && student?`<label class="picker">학생 선택<select id="student">${state.students.map(s=>
       `<option value="${esc(s.id)}" ${s.id===student?'selected':''}>${esc(s.name)} · ${esc(s.login)}</option>`).join('')}</select></label>`:''}
     ${pick&&!student&&!['assign','ai'].includes(page)?roster():pages[page]()}</main>`;
@@ -411,6 +479,8 @@ function toast(text) {
   timer=setTimeout(()=>notice.textContent='',4500);
 }
 function clear() {
+  trail=[];position=-1;visit='';
+  history.replaceState(null,'');
   sessionStorage.removeItem(key);
   clearAI();
   ticket=state=student=task=detail=null;
@@ -484,6 +554,27 @@ root.addEventListener('click',e=>{
   const button=e.target.closest('[data-do]');
   if(!button || busy) return;
   const {do:action,id}=button.dataset;
+  if(action==='theme'){
+    const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=next;
+    button.outerHTML=themeButton();
+    root.querySelector('.theme-switch').focus({preventScroll:true});
+    try{localStorage.setItem('onclass.theme',next);}
+    catch(error){toast('브라우저 저장이 차단되어 현재 화면에만 적용됩니다.');}
+    return;
+  }
+  if(action==='previous')return history.back();
+  if(action==='cancel_task'||action==='restore_task'){
+    if(!teacher()||viewer())return toast('관리자 권한이 필요합니다.');
+    const cancel=action==='cancel_task';
+    const title=button.closest('article').querySelector('.grow').innerText;
+    if(!confirm(`${person().name} · ${title}\n${cancel?'시험 기록을 삭제할까요? 학생 화면과 통계에서 제외되며 나중에 복구할 수 있습니다.':'기록과 답안, 댓글을 복구할까요?'}`))return;
+    return run(async()=>{
+      await call(action,{id,student});
+      await load();
+      toast(cancel?'시험 기록을 삭제했습니다.':'시험 기록을 복구했습니다.');
+    });
+  }
   if(action==='paper')return printBank(button.form);
   if(action==='postcode')return searchAddress(button.form,toast);
   if(action==='logout') return run(async()=>{try {await rpc('logout',{},ticket);} finally {clear();}});
@@ -563,7 +654,9 @@ setInterval(async()=>{
     const changed=chat && JSON.stringify(mine(state.messages))!==JSON.stringify(mine(next.messages));
     const redraw=page==='tasks' && JSON.stringify(mine(state.tasks))!==JSON.stringify(mine(next.tasks));
     state=next;
-    if(redraw)render();
+    if(['solve','retry'].includes(page)&&!active()){
+      page='tasks';render();toast('취소된 시험입니다.');
+    }else if(redraw)render();
     const badge=root.querySelector('#badge');
     if(badge) badge.textContent=unread()||'';
     if(changed) {
