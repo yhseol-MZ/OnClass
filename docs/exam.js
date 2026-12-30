@@ -1,4 +1,6 @@
 import {problem, topics} from './problems.js';
+import {figure} from './figures.js';
+import {paperHeader,printFields} from './paper.js';
 
 function node(tag, className = '', text = '') {
   const el = document.createElement(tag);
@@ -83,7 +85,7 @@ function imageReview(root, recognize, toast) {
   observer.observe(document.body, {childList:true, subtree:true});
 }
 
-export async function mountExam(host, {task, student, teacher, call, toast, refresh, back, explain, scan}) {
+export async function mountExam(host, {task, student, teacher, readOnly, call, toast, refresh, back, explain, scan}) {
   const {id, kind} = task;
   const total = +task.total;
   const indices = Array.from({length:total}, (_, i) => i);
@@ -128,13 +130,16 @@ export async function mountExam(host, {task, student, teacher, call, toast, refr
     const {questions, expected, marks, explanations} = sheet;
     const title = task.title || topics.find(t => t.kind === +kind)?.title || '시험지';
     const tools = node('div', 'exam-row');
-    tools.append(button('목록으로', leave), button('빈 시험지 인쇄', () => window.print()));
+    const settings=printFields(student);
+    tools.append(button('목록으로', leave), button('빈 시험지 인쇄 / PDF 저장', () => {
+      if(settings.querySelector('[data-print=minutes]').reportValidity())window.print();
+    }));
     const summary = node('strong', 'exam-summary');
     summary.setAttribute('role', 'status');
-    root.replaceChildren(tools, node('h2', '', title),
+    root.replaceChildren(tools, settings, node('h2', '', title),
       node('small', '', [student.name, task.difficulty, `${total}문항`].filter(Boolean).join(' · ')), summary);
     let draft;
-    if (!completed) {
+    if (!completed && !readOnly) {
       try { draft = JSON.parse(sessionStorage.getItem(key)); } catch {}
       if (task.done > 0) root.append(node('p', '',
         `기존 ${task.done}문항은 이전 점수로 유지됩니다. 나머지 문항만 작성하세요.`));
@@ -150,7 +155,8 @@ export async function mountExam(host, {task, student, teacher, call, toast, refr
     const correct = i => overrides[i] ?? matches(answer(i), expected?.[i]);
     const score = count => `정답 ${count} / ${total} · ${Math.round(count * 100 / total)}점`;
     const paper = node('div', 'exam-paper');
-    paper.append(node('h2', 'exam-print', `시험지 · ${total}문항`));
+    paper.append(paperHeader(settings,title,total));
+    settings.oninput=()=>paper.firstElementChild.replaceWith(paperHeader(settings,title,total));
     root.append(paper);
     for (const i of indices) {
       const n = +task.seed + i;
@@ -161,6 +167,8 @@ export async function mountExam(host, {task, student, teacher, call, toast, refr
       row.append(node('div', 'exam-prompt', `${i+1}. ${question}`),
         node('div', 'exam-print exam-line', '답:'), detail);
       paper.append(row);
+      if(!task.custom)row.querySelector('.exam-prompt').insertAdjacentHTML('beforeend',figure(+kind,n));
+      if(readOnly&&!completed)continue;
       const saved = sheet.answers?.[i];
       const solution = expected?.[i] ?? '기록 없음';
       if (completed) {
@@ -209,6 +217,7 @@ export async function mountExam(host, {task, student, teacher, call, toast, refr
       return;
     }
 
+    if(readOnly)return;
     const status = node('small');
     const submit = button(teacher ? '채점 승인 및 공개' : '최종 제출', finish, 'primary');
     root.append(status, submit);

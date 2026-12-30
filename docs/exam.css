@@ -34,10 +34,25 @@
 .exam button:disabled { opacity: .6; cursor: not-allowed; }
 .exam[aria-busy] { opacity: .7; }
 .exam-print { display: none; }
+.diagram { display:block; width:min(100%,350px); margin:10px auto; font:15px "Segoe UI",sans-serif; color:var(--cp-text) }
+@media screen { .bank-print { display:none } }
 @media (max-width: 560px) {
   .exam-row > :is(button, label, select) { flex: 1 1 100%; }
 }
 @media print {
+  @page {
+    size:A4; margin:15mm;
+    @bottom-left { content:"OnClass   /   수학 시험지"; font-size:9pt; }
+    @bottom-right { content:counter(page) " / " counter(pages); font-size:9pt; }
+  }
+  .paper-head { break-inside:avoid; break-after:avoid; border-top:3px solid currentColor; padding-top:3mm }
+  .paper-brand { font-size:11pt; font-weight:700; letter-spacing:.06em }
+  .paper-head h2 { text-align:center; font-size:20pt; margin:3mm 0 5mm }
+  .paper-info { display:grid; grid-template-columns:1fr 1fr 1.2fr; border:1px solid; font-size:10pt }
+  .paper-info>* { padding:3mm; border:0.5px solid; overflow-wrap:anywhere }
+  .paper-info strong { text-align:center; font-size:11pt }
+  .diagram { width:72mm; }
+  html[data-theme] { color-scheme:light; --cp-text:CanvasText; --cp-border:GrayText; }
   /* Only the question paper and its ancestor chain participate in layout. */
   body:has(.exam) :not(.exam, .exam *, :has(.exam)),
   .exam > :not(.exam-paper), .exam .exam-detail { display: none !important; }
