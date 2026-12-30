@@ -1,5 +1,6 @@
 import {topics,problem} from './problems.js';
 import {figure} from './figures.js?v=scene2';
+import {printFields} from './paper.js';
 
 // Recommended placement in this bank; overlapping topics can be reviewed in several grades.
 const grades={
@@ -17,7 +18,7 @@ const grades={
   '고3':[10,11,12,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90]
 };
 const nameOf=k=>topics.find(t=>t.kind===k)?.title||'수학';
-export function mountMix(host,{student,teacher,readOnly,call,refresh,toast,esc,tasks=[]}){
+export function mountMix(host,{student,teacher,readOnly,call,refresh,toast,esc,printPaper,tasks=[]}){
   const canAssign=student&&teacher&&!readOnly;
   const all=topics.map(t=>t.kind);
   const groups={'전체':all,...Object.fromEntries(['초등','중등','고등','모의고사','수능'].map(group=>[
@@ -32,11 +33,23 @@ export function mountMix(host,{student,teacher,readOnly,call,refresh,toast,esc,t
     <label>학교급 · 출제 유형 · 권장 학년<select id="mix-grade">${Object.entries(groups).map(([name,ids])=>`<option value="${name}">${name} · ${ids.length}유형</option>`).join('')}</select></label>
     <div class="actions"><button id="select-all">전체 ${all.length}유형 선택</button><button id="only-group">현재 범위만 선택</button><button id="add-group">현재 범위 추가</button><button id="select-none">모두 해제</button></div>
     <div class="mix-list"></div><strong aria-live="polite"></strong>
+    <div class="mix-settings"><label>인쇄용 시험명<input maxlength="200" placeholder="선택한 유형에 맞춰 자동 입력"></label></div>
     <div class="actions"><button id="remix">전체 유형 변형하기</button>
+    <button type="button" id="mix-print" class="soft">선택 문항 인쇄 / PDF 저장</button>
     ${canAssign?`<button class="primary" id="mix-send">${esc(student.name)} 학생에게 배정</button>`:'<small>배정은 학생을 선택한 관리자만 할 수 있습니다.</small>'}</div>
     <details><summary>출제 문항 미리보기</summary><ol class="mix-preview"></ol></details></section>`;
   const find=s=>host.querySelector(s), select=find('#mix-grade'), send=find('#mix-send');
   const selected=()=>all.filter(k=>chosen.has(k));
+  const settings=find('.mix-settings');
+  settings.append(printFields(student));
+  function selectionTitle(){
+    const scope=Object.keys(groups).find(g=>groups[g].length===chosen.size&&groups[g].every(k=>chosen.has(k)));
+    return `${scope||'선택'} · ${chosen.size}유형`;
+  }
+  find('#mix-print').onclick=()=>{
+    for(const input of settings.querySelectorAll('input'))if(!input.reportValidity())return;
+    printPaper(settings,settings.querySelector('input').value.trim()||selectionTitle(),selected(),seed);
+  };
   function preview(){
     if(!find('details').open)return;
     find('ol').innerHTML=selected().map((k,i)=>`<li><small>${esc(nameOf(k))}</small>${esc(problem(k,seed+i))}${figure(k,seed+i)}</li>`).join('');
@@ -44,6 +57,7 @@ export function mountMix(host,{student,teacher,readOnly,call,refresh,toast,esc,t
   function update(){
     find('strong').textContent=`선택 ${chosen.size}유형 · 총 ${chosen.size}문항 · 변형 번호 ${seed+1}`;
     if(send)send.disabled=!chosen.size;
+    find('#mix-print').disabled=!chosen.size;
     preview();
   }
   function list(){
@@ -67,8 +81,7 @@ export function mountMix(host,{student,teacher,readOnly,call,refresh,toast,esc,t
   };
   if(send)send.onclick=async()=>{
     const kinds=selected(),total=kinds.length;
-    const scope=Object.keys(groups).find(g=>groups[g].length===total&&groups[g].every(k=>chosen.has(k)));
-    const title=`${scope||'선택'} · ${total}유형`;
+    const title=selectionTitle();
     if(!confirm(`${student.name} · ${title} · ${total}문항을 배정할까요?`))return;
     host.inert=true;
     try{
@@ -80,47 +93,86 @@ export function mountMix(host,{student,teacher,readOnly,call,refresh,toast,esc,t
   list();
 }
 
-export function mountOutcomes(host,{tasks,readOnly,student,call,refresh,toast,esc}){
-  const records=new Map();
-  for(const t of tasks){
-    if(t.custom||t.done!==t.total)continue;
-    const kinds=t.kinds||[t.kind];
-    const wrong=t.wrong_kinds||(t.wrong?[t.kind]:[]);
-    const right=t.right_kinds||(kinds.length===1&&t.correct?[t.kind]:kinds.filter(k=>!wrong.includes(k)));
-    for(const k of kinds){
-      const r=records.get(k)||{kind:k,hit:false,miss:false};
-      r.hit||=right.includes(k);
-      r.miss||=wrong.includes(k);
-      records.set(k,r);
+export async function mountMistakes(host,{task,round,readOnly,student,call,refresh,toast,esc,back}){
+  const title=task.title||nameOf(task.kind);
+  host.innerHTML=`<section class="mix"><div class="row"><h2>오답유형 관리</h2>
+    <button id="return-history">시험 기록으로</button></div>
+    <strong>${esc(student.name)} · ${round}회 · ${esc(title)}</strong>
+    <div id="wrong-list">오답을 불러오는 중입니다…</div></section>`;
+  const find=selector=>host.querySelector(selector);
+  find('#return-history').onclick=back;
+  const panel=find('#wrong-list');
+  const sheet=await call('sheet',{id:task.id}).catch(error=>{
+    panel.textContent=error.message;
+    return null;
+  });
+  if(!sheet||!host.isConnected)return;
+  const kinds=task.kinds?.length?task.kinds:[task.kind];
+  const groups=new Map();
+  for(let i=0;i<task.total;i++){
+    if(sheet.marks?.[i]!==false)continue;
+    const key=task.custom?i:kinds[i%kinds.length];
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(i+1);
+  }
+  if(!task.custom){
+    for(const k of task.wrong_kinds|| (task.wrong&&kinds.length===1?[task.kind]:[])){
+      if(!groups.has(k))groups.set(k,[]);
     }
   }
-  if(!records.size)return;
-  host.innerHTML=`<h3>유형별 기록</h3><div class="actions">
-    <button data-scope="wrong">오답 유형만</button><button data-scope="all">전체 유형</button>
-    <button data-scope="right">한 번 이상 정답</button></div>
-    <small>선택 기간의 문제은행 문항 기준입니다. 정답과 오답이 모두 있으면 두 표시가 함께 나옵니다.</small>
-    <div class="outcome-list"></div>`;
-  const rows=host.querySelector('.outcome-list');
-  function show(scope){
-    for(const b of host.querySelectorAll('[data-scope]'))b.classList.toggle('soft',b.dataset.scope===scope);
-    rows.innerHTML=Array.from(records.values()).filter(r=>scope==='all'||(scope==='wrong'?r.miss:r.hit))
-      .map(r=>`<article><div class="grow">${esc(nameOf(r.kind))} ${r.hit?'<span class="hit">○ 정답</span>':''} ${r.miss?'<span class="miss">× 오답</span>':''}</div>
-        ${r.miss&&!readOnly?[10,30,100].map(n=>`<button data-retry="${r.kind}" data-size="${n}">${n}문제 배정</button>`).join(''):''}</article>`).join('')||'<p>해당 기록이 없습니다.</p>';
+  if(!groups.size){
+    panel.textContent='이 시험은 재배정할 수 있는 문항별 오답 기록이 없습니다.';
+    return;
   }
-  host.onclick=async e=>{
-    const {scope,retry,size}=e.target.dataset;
-    if(scope)return show(scope);
-    if(!retry||readOnly||host.inert)return;
-    const title=`오답 연습 · ${nameOf(+retry)}`;
-    if(!confirm(`${student.name} · ${title} ${size}문항을 배정할까요?`))return;
+  const unit=task.custom?'문항':'유형';
+  panel.innerHTML=`<p>오답 ${task.total-task.correct}문항 · ${task.custom?'선택한 원문을 다시 출제합니다.':'선택한 유형만 새 문제로 출제합니다.'}</p>
+    ${readOnly?'':`<div class="actions"><button id="wrong-all">전체 선택</button><button id="wrong-none">선택 해제</button></div>`}
+    <div class="mix-list">${Array.from(groups,([key,numbers])=>`<label>
+      ${readOnly?'':`<input type="checkbox" value="${key}" checked>`}
+      <span>${esc(task.custom?sheet.questions[key]:nameOf(key))}
+      <small>${numbers.length?numbers.join(', ')+'번':'이전 시험 · 문항 번호 미상'}</small></span></label>`).join('')}</div>
+    ${readOnly?'':`<div class="actions">${[10,30,100].map(n=>`<button data-count="${n}">${n}문항</button>`).join('')}</div>
+      <label>총 문항 수<input id="wrong-total" type="number" required step="1" max="1000" value="${task.custom?groups.size:Math.max(groups.size,10)}"></label>
+      <p aria-live="polite" id="wrong-summary"></p><button class="primary" id="wrong-send">오답 과제 배정</button>`}`;
+  if(readOnly)return;
+  const total=find('#wrong-total'),send=find('#wrong-send');
+  const selected=()=>Array.from(panel.querySelectorAll('input:checked'),input=>+input.value);
+  function update(){
+    const size=selected().length,n=total.valueAsNumber;
+    total.min=Math.max(1,size);
+    send.disabled=!size||!total.validity.valid;
+    find('#wrong-summary').textContent=!size?`오답 ${unit}을 선택하세요.`:
+      send.disabled?`${size}~1,000 사이의 정수를 입력하세요.`:
+      `선택 ${size}${unit} · 총 ${n}문항 · ${unit}당 ${Math.floor(n/size)}${n%size?'~'+Math.ceil(n/size):''}문항`;
+  }
+  for(const id of ['wrong-all','wrong-none']){
+    find('#'+id).onclick=()=>{
+      panel.querySelectorAll('input[type=checkbox]').forEach(input=>input.checked=id==='wrong-all');
+      update();
+    };
+  }
+  panel.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{total.value=b.dataset.count;update();});
+  panel.oninput=update;
+  update();
+  send.onclick=async()=>{
+    const keys=selected(),n=total.valueAsNumber;
+    if(!keys.length||!total.reportValidity())return;
+    const payload={student:student.id,kind:task.custom?task.kind:keys[0],total:n,
+      title:`${round}회 오답 연습 · ${keys.length}${unit} · ${n}문항`,difficulty:task.difficulty};
+    if(task.custom){
+      payload.items=Array.from({length:n},(_,i)=>{
+        const index=keys[i%keys.length];
+        return {question:sheet.questions[index],answer:sheet.expected[index],explanation:sheet.explanations?.[index]||''};
+      });
+    }else payload.kinds=keys;
+    if(!confirm(`${student.name} · ${payload.title}\n새 과제로 배정할까요?`))return;
     host.inert=true;
     try{
-      await call('assign',{student:student.id,kind:+retry,total:+size,title});
-      toast(`${size}문항을 배정했습니다.`);
-      await refresh();
-    }catch(error){toast(error.message);}finally{host.inert=false;}
+      await call('assign',payload);
+    }catch(error){host.inert=false;toast(error.message);return;}
+    toast('오답 과제를 배정했습니다.');
+    if(host.isConnected)await refresh().catch(error=>toast(`배정 완료 · 목록 갱신 실패: ${error.message}`));
   };
-  show('wrong');
 }
 
 const kst={timeZone:'Asia/Seoul'};

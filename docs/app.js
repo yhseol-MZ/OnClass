@@ -1,7 +1,7 @@
 import {problem,topics} from './problems.js';
 import {rpc,project,publishable} from './api.js';
 import {mountExam} from './exam.js?v=answers1';
-import {mountCalendar,mountMix,mountOutcomes,examDay} from './classroom.js';
+import {mountCalendar,mountMix,mountMistakes,examDay} from './classroom.js?v=mistakes1';
 import {mountLive} from './live.js';
 import {clearAI,mountAI,scan} from './ai.js';
 import {explain} from './solutions.js';
@@ -237,21 +237,25 @@ function assign() {
 
 function printBank(form){
   if(!form.reportValidity())return;
+  printPaper(form,form.elements.title.value.trim()||topic(kind).title,
+    Array(form.elements.total.valueAsNumber).fill(kind),sample);
+}
+function printPaper(settings,title,kinds,seed){
+  const total=kinds.length;
+  if(!total)return toast('인쇄할 문제를 선택하세요.');
   const paper=window.open('','_blank');
   if(!paper)return toast('시험지 창이 차단됐습니다. 팝업을 허용한 뒤 다시 눌러 주세요.');
   paper.opener=null;
   const doc=paper.document;
   doc.documentElement.lang='ko';
   doc.documentElement.dataset.theme='light';
-  const total=form.elements.total.valueAsNumber;
-  const title=form.elements.title.value.trim()||topic(kind).title;
   doc.title=`OnClass · ${title}`;
   doc.head.append(document.querySelector('head style').cloneNode(true));
   const section=doc.createElement('section');
   section.className='exam';
   section.innerHTML=`<div class="exam-paper">
-    ${Array.from({length:total},(_,i)=>`<div class="exam-item"><div class="exam-prompt">${i+1}. ${esc(problem(kind,sample+i))}${figure(kind,sample+i)}</div><div class="exam-line">답:</div></div>`).join('')}</div>`;
-  section.firstElementChild.prepend(paperHeader(form,title,total));
+    ${kinds.map((k,i)=>`<div class="exam-item"><div class="exam-prompt">${i+1}. ${esc(problem(k,seed+i))}${figure(k,seed+i)}</div><div class="exam-line">답:</div></div>`).join('')}</div>`;
+  section.firstElementChild.prepend(paperHeader(settings,title,total));
   const style=doc.createElement('style');
   style.textContent=`
     body{max-width:180mm;margin:12mm auto;padding:0 5mm;font:16px/1.6 "Segoe UI",sans-serif;overflow-wrap:anywhere;print-color-adjust:exact}
@@ -284,6 +288,7 @@ function tasks(list) {
     <progress value="${+t.done}" max="${+t.total}" aria-label="진행률"></progress>
     ${t.done===t.total?`<b>${Math.round(100*t.correct/t.total)}점</b> · 정답 ${t.correct}/${t.total} · 오답 ${t.total-t.correct}<small>${t.graded_at?`${t.exam_date?'시험일':'채점일 기준'} ${esc(examDay(t))} · ${esc(t.source)} · 채점 ${stamp(t.graded_at)}`:'이전 기록 · 시험일 미상'}</small>`:`<small>${t.total}문항 · 미완료</small>`}</div>
     ${btn('solve',t.done===t.total?'시험지 · 답안 보기':viewer()?'시험지 보기':teacher()?'인쇄 · 채점':'시험 보기',t.id,'primary')}
+    ${teacher()&&t.done===t.total&&t.correct<t.total?btn('mistakes','오답유형 관리',t.id,'soft'):''}
     ${teacher()&&!viewer()?btn('cancel_task','기록 삭제',t.id,'cancel-record'):''}
     ${!teacher() && t.done===t.total && t.wrong && !t.custom ? btn('retry','오답 연습',t.id):''}</article>`).join('') || empty('과제가 없습니다.');
 }
@@ -309,7 +314,7 @@ function historyPanel(){
     <small>한국 시간 기준 · 종료일 포함 · 시험일이 없는 이전 기록은 채점일 기준</small></form>`:'';
   return panel(`${esc(person().name)} · 시험 기록`,filters+
     `<p>${filtered?historyFrom+(historyTo?' ~ '+historyTo:''):'전체'} · 채점 완료 ${graded.length}회 · 평균 ${avg}</p>`+
-    (teacher()&&!viewer()?btn('go','삭제한 시험 기록','archive'):'')+(teacher()?slot():'')+
+    (teacher()&&!viewer()?btn('go','삭제한 시험 기록','archive'):'')+
     (filtered&&!list.length?empty('선택한 날짜에 응시한 시험이 없습니다.'):tasks(list.slice((historyPage-1)*10,historyPage*10))+pager('historypage',historyPage,list.length,10)),teacher()&&!viewer()?go('mix','＋ 과제 배정','primary'):'');
 }
 const slot=()=>'<div id="module"></div>';
@@ -348,7 +353,7 @@ function staff(){
     ${submit('선생님 등록')}</form>`)}${panel('등록된 선생님',slot())}</div>`;
 }
 const pages = {home:dashboard,staff,students:roster,create:profile,edit:profile,reset:profile,
-  attendance:slot,mix:slot,archive:slot, messages:inbox, assign, solve:study,retry:study,
+  attendance:slot,mix:slot,archive:slot,mistakes:slot, messages:inbox, assign, solve:study,retry:study,
   alerts:notices,
   tasks:historyPanel,card,ai:slot,live:slot,logs:()=>panel('활동 기록',`<form data-action="filter">${field('search','이름 또는 아이디',query,'maxlength="200"')}${submit('검색')}</form>${slot()}`)};
 
@@ -370,8 +375,11 @@ async function mount(){
       ${btn('restore_task','복구',t.id,'primary')}</article>`).join('')||empty('삭제한 기록이 없습니다.'),go('tasks','시험 기록'));
   }
   if(page==='attendance')await mountCalendar(host,options);
-  if(page==='mix')mountMix(host,{...options,tasks:recent(mine(state.tasks))});
-  if(page==='tasks'&&teacher())mountOutcomes(host,{...options,tasks:historyTasks()});
+  if(page==='mix')mountMix(host,{...options,printPaper,tasks:recent(mine(state.tasks))});
+  if(page==='mistakes'&&teacher()){
+    const rounds=recent(mine(state.tasks)).reverse();
+    await mountMistakes(host,{...options,task:active(),round:rounds.findIndex(t=>t.id===task)+1});
+  }
   if(page==='staff'){
     const {rows}=await call('teachers',{});
     host.innerHTML=rows.map(s=>`<article><div>${esc(s.name)}<small>${esc(s.login)} · ${esc(s.joined||'기존 계정')}</small></div><b>${s.read_only?'읽기 전용':'관리자'}</b></article>`).join('');
@@ -423,7 +431,7 @@ window.addEventListener('popstate',async event=>{
   const route=trail[target.position];
   position=target.position;
   ({page,student,task,historyPage,historyFrom,historyTo,query,logPage,kind,group,keyword,sample}=route);
-  if(['solve','retry'].includes(page)&&!active())page='tasks';
+  if(['solve','retry','mistakes'].includes(page)&&!active())page='tasks';
   if(['edit','card','reset'].includes(page)){
     await run(async()=>{detail=await call('detail',{id:student});});
     if(!state)return;
@@ -438,7 +446,7 @@ function render() {
   if(preview){
     if(new URLSearchParams(location.search).has('mix')){
       root.innerHTML=`<main class="wrap"><div class="row">${logo}${themeButton()}</div>${slot()}</main>`;
-      mountMix(root.querySelector('#module'),{esc,readOnly:true});
+      mountMix(root.querySelector('#module'),{esc,readOnly:true,printPaper});
       return;
     }
     root.innerHTML=`<main class="wrap"><div class="row">${logo}${themeButton()}</div><h1>수학 문제은행 미리 보기</h1>${assign()}</main>`;
@@ -462,7 +470,7 @@ function render() {
     ${position>0?`<div>${btn('previous','← 이전 화면')}</div>`:''}
     ${pick && student?`<label class="picker">학생 선택<select id="student">${state.students.map(s=>
       `<option value="${esc(s.id)}" ${s.id===student?'selected':''}>${esc(s.name)} · ${esc(s.login)}</option>`).join('')}</select></label>`:''}
-    ${pick&&!student&&!['assign','ai'].includes(page)?roster():pages[page]()}</main>`;
+    ${pick&&!student&&!['assign','mix','ai'].includes(page)?roster():pages[page]()}</main>`;
   if(page==='assign')root.querySelector('#paper-settings').append(printFields(person()));
   mount().catch(error=>toast(error.message));
   const chat = root.querySelector('#chat');
@@ -599,7 +607,7 @@ root.addEventListener('click',e=>{
   }
   if(action==='kind')return selectKind(+id,true);
   if(['edit','reset','detail'].includes(action)) student=id;
-  if(['solve','retry'].includes(action)) task=id;
+  if(['solve','retry','mistakes'].includes(action)) task=id;
   if(action==='detail'||action==='go')resetDates();
   page=action==='go'?id:action==='detail'?'tasks':action;
   render();
@@ -654,7 +662,7 @@ setInterval(async()=>{
     const changed=chat && JSON.stringify(mine(state.messages))!==JSON.stringify(mine(next.messages));
     const redraw=page==='tasks' && JSON.stringify(mine(state.tasks))!==JSON.stringify(mine(next.tasks));
     state=next;
-    if(['solve','retry'].includes(page)&&!active()){
+    if(['solve','retry','mistakes'].includes(page)&&!active()){
       page='tasks';render();toast('취소된 시험입니다.');
     }else if(redraw)render();
     const badge=root.querySelector('#badge');
